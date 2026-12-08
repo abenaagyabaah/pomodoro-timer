@@ -10,13 +10,14 @@ Skills required/trained: programming logic, time, UI
 """
 
 from tkinter import *
-from datetime import *
+from tkinter import messagebox
+from datetime import time, date
 import chime
 chime.theme('mario')
 
 
-study_duration = time(minute=25)
-break_duration = time(minute=5)
+study_duration = time(second=10)
+break_duration = time(second=2)
 time_string_format = '%H:%M:%S'
 
 after_id = None
@@ -44,8 +45,9 @@ def pause():
 def skip():
     global skipped_switch
     pause()
-    skipped_switch = True; switch_phase()
+    skipped_switch = True; switch_phase(); skipped_switch = False
     update_label()
+
 
 def customise():
     # stops the current timer; sends user to the timer customisation page
@@ -54,12 +56,12 @@ def customise():
 
 
 def switch_phase():
-    global _time, study, daily_counter, skipped_switch
+    global _time, study, daily_counter
 
     if study: #checks that the current phase is the study phase 
         _time = break_duration
         study = False
-        if not skipped_switch: record_session(); skipped_switch = False
+        if not skipped_switch: record_session()
     else: _time = study_duration; study = True
     chime.success()                         # plays sound when a timer completes to the end
 
@@ -87,13 +89,13 @@ def update_timer():
 
     if _time == time().min: #checks that the timer has ended
         switch_phase()
-        if automatic_switch != True: return     # ensures that the next phase does not start automatically
+        if automatic_switch == True: pass
+        else: return     # ensures that the next phase does not start automatically
     
-    minutes, seconds = _time.minute, _time.second
-    if seconds > 0: seconds -= 1
-    elif seconds == 0 and minutes >= 1: minutes -= 1; seconds += 59
+    total_seconds = time_in_seconds((_time.hour, _time.minute, _time.second)); total_seconds -= 1
+    hours, minutes, seconds = normalised_time(total_seconds)
     
-    _time = _time.replace(minute=minutes,second=seconds)
+    _time = _time.replace(hour=hours, minute=minutes,second=seconds)
 
     after_id = window.after(1000,update_timer)
 
@@ -163,29 +165,51 @@ def timer_page():
     customise_button.pack(side='bottom', anchor='center')
 
 def time_in_seconds(time_tuple):
-    return int(time_tuple[0])*3600 + int(time_tuple[1])*60 + int(time_tuple[2])
+    hours, minutes, seconds = time_tuple
+    return int(hours)*3600 + int(minutes)*60 + int(seconds)
 
-def normalised_time(time_tuple):
-    total_time = time_in_seconds(time_tuple)
-    hours = total_time // 3600; total_time = total_time - hours*3600
-    minutes = total_time // 60; total_time = total_time - minutes*60
-    seconds = total_time - 0
-    return (hours,minutes,seconds)
+def normalised_time(_total_seconds):
+    temp = divmod(_total_seconds, 3600); hours = temp[0]; total_time = temp[1]
+    temp = divmod(total_time, 60); minutes = temp[0]; total_time = temp[1]
+    temp = divmod(total_time, 1); seconds = temp[0]
+
+    hours = _total_seconds // 3600; total_time -= hours * 3600
+    minutes = total_time // 60; total_time -= minutes * 60
+    seconds = total_time // 1
+    return (hours, minutes, seconds)
 
 def customise_submit():
     global study_duration, break_duration, study_frame, break_frame
-    customise_frame.place_forget()
 
-    study_time = normalised_time((study_frame.hours.get(),study_frame.minutes.get(),study_frame.seconds.get()))
-    break_time = normalised_time((break_frame.hours.get(),break_frame.minutes.get(),break_frame.seconds.get()))
-    
-    study_duration = study_duration.replace(hour=study_time[0],minute=study_time[1],second=study_time[2])
-    break_duration = break_duration.replace(hour=break_time[0],minute=break_time[1],second=break_time[2])
+    s_hours, s_minutes, s_seconds = study_frame.hours.get(),study_frame.minutes.get(),study_frame.seconds.get()
+    b_hours, b_minutes, b_seconds = break_frame.hours.get(),break_frame.minutes.get(),break_frame.seconds.get()
+
+    raws = [s_hours, s_minutes, s_seconds, b_hours, b_minutes, b_seconds]
+    edited = []
+
+    for item in raws: edited.append(int(item))
+
+    s_hours, s_minutes, s_seconds, b_hours, b_minutes, b_seconds = edited
+
+    try:
+        study_duration = study_duration.replace(hour=s_hours,minute=s_minutes,second=s_seconds)
+        break_duration = break_duration.replace(hour=b_hours,minute=s_minutes,second=b_seconds)
+    except ValueError as v:
+        error_message = ""
+        if s_hours not in range(24) or b_hours not in range(24): error_message += "Hours must be between 0...23 \n"
+        if s_minutes not in range(24) or b_minutes not in range(24): error_message += "Minutes must be between 0...59 \n"
+        if s_seconds not in range(24) or b_seconds not in range(24): error_message += "Seconds must be between 0...59"
+        messagebox.showerror(title="Invalid time input", message=error_message)
+        return
+    except TypeError as t:
+        print('Study Time:', s_hours + ':' + s_minutes + ':' + s_seconds)
+        print('Break Time:', b_hours + ':' + b_minutes + ':' + b_seconds)
 
     #clear entries
     for item in [study_frame.hours, study_frame.minutes, study_frame.seconds, break_frame.hours, break_frame.minutes, break_frame.seconds]:
         item.delete(0,END)
 
+    customise_frame.destroy()
     timer_page()
 
 
@@ -258,7 +282,7 @@ def customise_page():
     break_seconds.grid(row=1,column=4)
 
     for item in [study_hours, study_minutes, study_seconds, break_hours, break_minutes, break_seconds]: #inserts a '0' in each entry
-        item.insert(0, '0')
+        item.insert(0, 0)
 
     submit_button = Button(customise_frame,
                            text='Submit',
