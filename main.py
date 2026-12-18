@@ -1,12 +1,11 @@
 """
-INSTRUCTIONS
-    Build a simple pomodoro with a default of [25 minutes study] + [5 minutes break]
-    The user should be able to:
-        create custom timers 
-        see the number of completed sessions
-        get sound notifications
-        have a daily session counter
-Skills required/trained: programming logic, time, UI
+Pomodoro Timer GUI
+------------------
+An offline desktop Pomodoro timer built with Python and Tkinter, featuring
+customizable study/break durations, Mario-themed chime alerts, and daily/total
+session tracking.
+
+Author: Abenaa Gyabaah (@abenaagyabaah)
 """
 
 from tkinter import *
@@ -16,104 +15,150 @@ import chime
 chime.theme('mario')
 
 
+# TIME VARIABLES
 study_duration = time(second=10)
 break_duration = time(second=2)
 time_string_format = '%H:%M:%S'
 
+# SESSION AND TIMER TRACKERS
 after_id = None
-daily_counter = {}
 session_counter = 0
+daily_counter = {}
+
+# SWTICHES & CONDITIONAL VARIABLES
+study_switch = True
 automatic_switch = False
 skipped_switch = False
+phase_ended = False
+
+# CONSTANTS
 default_bg = "#000000"
 default_fg = '#00ff00'
 
+
 def start(): 
-    # stops the current timer; starts the timer
+    # stops any current timer; starts the timer
     global after_id
     if after_id: window.after_cancel(after_id)
     update_timer()
 
 
 def pause(): 
-    # pauses the currently occuring timer
+    # pauses a currently occuring timer
     global after_id
     if after_id: 
         window.after_cancel(after_id)
         after_id = None
 
-def skip():
+
+def skip(): 
+    # lets the user to skip to a break session if on a study session & vice versa
     global skipped_switch
     pause()
-    skipped_switch = True; switch_phase(); skipped_switch = False
+
+    skipped_switch = toggle(skipped_switch)
+    switch_phase()
+    skipped_switch = toggle(skipped_switch)
+
     update_label()
 
 
-def customise():
+def customise(top_level_master): 
     # stops the current timer; sends user to the timer customisation page
     pause()
-    customise_page()
+    customise_page(top_level_master)
 
 
-def switch_phase():
-    global _time, study, daily_counter
-
-    if study: #checks that the current phase is the study phase 
-        _time = break_duration
-        study = False
-        if not skipped_switch: record_session()
-    else: _time = study_duration; study = True
-    chime.success()                         # plays sound when a timer completes to the end
+def toggle(value): 
+    # helper function; switches True to False & vice versa
+    return not value
 
 
-def record_session():
+def record_session(): 
+    # tracks the number of study phases completed and stores them in both a per session and per day manner
     global daily_counter, session_counter
+    
     session_counter += 1
     if date.today() in daily_counter.keys(): 
         daily_counter[date.today()] += 1
-    else: daily_counter[date.today()] = 1
+    else: 
+        daily_counter[date.today()] = 1
+
+
+def switch_phase():
+    # switches between study and break phases when called; 
+    # calls the record_session function if a study phase was just completed (& not skipped)
+    # plays the completion sound
+    global _time, study_switch, daily_counter
+
+    if study_switch: #checks that the current phase is the study phase 
+        _time = break_duration
+        study_switch = toggle(study_switch) #>>False
+        if not skipped_switch: record_session()
+    else: 
+        _time = study_duration
+        study_switch = toggle(study_switch) #>>True
+    chime.success()                         # plays sound when a timer completes to the end
+
 
 def update_label():
+    # updates the string label (representing the phase & time left) to the latest change
     global string
 
-    if study: string = 'Study\n'
+    if study_switch: string = 'Study\n'
     else: string = 'Break\n'
 
     string = string + _time.strftime(time_string_format)
     label.config(text=string)
 
+
 def update_timer():
-    global _time, label, after_id
+    # updates the timer by calling itself recursively every second (1000 milliseconds) 
+    # and subtracting a second from total time left while doing so
+    global _time, label, after_id, phase_ended
+
+    if phase_ended:
+        phase_ended = toggle(phase_ended) #>> False
+        switch_phase()
+        update_label()
+        if not automatic_switch: # ensures that the next phase does not start automatically
+            after_id = None
+            return
 
     update_label()
 
-    if _time == time().min: #checks that the timer has ended
-        switch_phase()
-        if automatic_switch == True: pass
-        else: return     # ensures that the next phase does not start automatically
+    if _time == time().min: 
+        # checks that the ongoing timer has ended
+        # & sets up for to run the above block of code if a phase has ended
+        phase_ended = toggle(phase_ended) #>> True
+        after_id = window.after(1000, update_timer)
+        return   
     
-    total_seconds = time_in_seconds((_time.hour, _time.minute, _time.second)); total_seconds -= 1
+    total_seconds = time_in_seconds(hours=_time.hour, minutes=_time.minute, seconds=_time.second)
+    total_seconds -= 1
     hours, minutes, seconds = normalised_time(total_seconds)
     
     _time = _time.replace(hour=hours, minute=minutes,second=seconds)
 
-    after_id = window.after(1000,update_timer)
+    after_id = window.after(1000,update_timer) 
 
 
-def timer_page():
+def timer_page(top_level_master):
     global labels_frame, buttons_frame, customise_frame
-    global label, _time, string, study
+    global label, _time, string, study_switch
 
-    labels_frame = Frame(window, bg="#03374E",)
+    labels_frame = Frame(top_level_master, bg="#03374E",)
     labels_frame.place(relwidth=0.5,relheight=0.5,relx=0.25,rely=0.2,)
 
-    buttons_frame = Frame(window, bg="#280558",)
+    buttons_frame = Frame(top_level_master, bg="#280558",)
     buttons_frame.place(relwidth=0.35,relheight=0.13,relx=0.325,rely=0.7,)
 
-    customise_frame = Frame(window)
+    customise_frame = Frame(top_level_master)
 
-    _time = study_duration; study = True
-    string = 'Study\n' + _time.strftime(time_string_format)
+    _time = study_duration if study_switch else break_duration
+    string = 'Study\n' if study_switch else 'Break\n'
+
+    string += _time.strftime(time_string_format)
     label = Label(labels_frame,
                         text=string,
                         font=('Comic Sans',40), 
@@ -150,7 +195,7 @@ def timer_page():
 
     done_button = Button(buttons_frame,
                         text='Done',
-                        command=done,
+                        command=lambda: ending_page(top_level_master),
                         bg=default_bg,
                         fg=default_fg,
                         )
@@ -158,59 +203,68 @@ def timer_page():
 
     customise_button = Button(buttons_frame,
                             text='Set custom pomodoro',
-                            command=customise,
+                            command=lambda: customise(top_level_master),
                             bg=default_bg,
                             fg=default_fg,
                             )
     customise_button.pack(side='bottom', anchor='center')
 
-def time_in_seconds(time_tuple):
-    hours, minutes, seconds = time_tuple
-    return int(hours)*3600 + int(minutes)*60 + int(seconds)
 
-def normalised_time(_total_seconds):
-    temp = divmod(_total_seconds, 3600); hours = temp[0]; total_time = temp[1]
-    temp = divmod(total_time, 60); minutes = temp[0]; total_time = temp[1]
-    temp = divmod(total_time, 1); seconds = temp[0]
+def time_in_seconds(hours=0, minutes=0, seconds=0):
+    if not all(isinstance(unit, int) and not isinstance(unit, bool) for unit in (hours, minutes, seconds)):
+        raise TypeError("time_in_seconds: Incorrect data type of arguments")
+    if not all(unit >= 0 for unit in (hours, minutes, seconds)):
+        raise ValueError("time_in_seconds: hours, minutes & seconds cannot be negative")
+    return hours * 3600 + minutes * 60 + seconds
 
-    hours = _total_seconds // 3600; total_time -= hours * 3600
-    minutes = total_time // 60; total_time -= minutes * 60
-    seconds = total_time // 1
+
+def normalised_time(value):
+    if isinstance(value, int) and not isinstance(value, bool):
+        if value < 0:
+            raise ValueError("normalised_time: value cannot be negative")
+        total_seconds = value
+    elif isinstance(value, tuple):
+        total_seconds = time_in_seconds(*reversed(value))
+    else: 
+        raise TypeError("normalised time: expected an int or tuple")
+
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
     return (hours, minutes, seconds)
 
-def customise_submit():
+def customise_submit(top_level_master):
     global study_duration, break_duration, study_frame, break_frame
 
-    s_hours, s_minutes, s_seconds = study_frame.hours.get(),study_frame.minutes.get(),study_frame.seconds.get()
-    b_hours, b_minutes, b_seconds = break_frame.hours.get(),break_frame.minutes.get(),break_frame.seconds.get()
-
-    raws = [s_hours, s_minutes, s_seconds, b_hours, b_minutes, b_seconds]
-    edited = []
-
-    for item in raws: edited.append(int(item))
-
-    s_hours, s_minutes, s_seconds, b_hours, b_minutes, b_seconds = edited
-
     try:
+    # a try block to ensure that the program still runs even if the user leaves an input blank or enters an invalid input (e.g. "a1b2c3", "j123")
+    # however, this block does accept whitespaces, empty strings and/or singular integers surrounded by trailing whitespaces
+        s_hours, s_minutes, s_seconds = [int(unit.get().strip() or 0) for unit in (study_frame.hours, study_frame.minutes, study_frame.seconds)]
+        b_hours, b_minutes, b_seconds = [int(unit.get().strip() or 0) for unit in (break_frame.hours, break_frame.minutes, break_frame.seconds)]
+    except ValueError:
+        error_message = "Kindly enter an integer for each input. Note that: \n\n    Hours must be between 0...23 \n" \
+            "    Minutes must be between 0...59 \n    Seconds must be between 0...59"
+        messagebox.showerror(title="Invalid time input",message=error_message)
+        return
+
+    try: 
+    # a try block to ensure that the hour, minute & second inputs fall within their assigned ranges, 
+    # (assuming that they are integers)
         study_duration = study_duration.replace(hour=s_hours,minute=s_minutes,second=s_seconds)
-        break_duration = break_duration.replace(hour=b_hours,minute=s_minutes,second=b_seconds)
-    except ValueError as v:
+        break_duration = break_duration.replace(hour=b_hours,minute=b_minutes,second=b_seconds)
+    except ValueError:
         error_message = ""
-        if s_hours not in range(24) or b_hours not in range(24): error_message += "Hours must be between 0...23 \n"
-        if s_minutes not in range(24) or b_minutes not in range(24): error_message += "Minutes must be between 0...59 \n"
-        if s_seconds not in range(24) or b_seconds not in range(24): error_message += "Seconds must be between 0...59"
+        if any(hours not in range(24) for hours in (s_hours, b_hours)): error_message += "Hours must be between 0...23 \n"
+        if any(minutes not in range(60) for minutes in (s_minutes, b_minutes)): error_message += "Minutes must be between 0...59 \n"
+        if any(seconds not in range(60) for seconds in (s_seconds, b_seconds)): error_message += "Seconds must be between 0...59"
         messagebox.showerror(title="Invalid time input", message=error_message)
         return
-    except TypeError as t:
-        print('Study Time:', s_hours + ':' + s_minutes + ':' + s_seconds)
-        print('Break Time:', b_hours + ':' + b_minutes + ':' + b_seconds)
-
-    #clear entries
+    
+    # clear & empty all Entry instances
     for item in [study_frame.hours, study_frame.minutes, study_frame.seconds, break_frame.hours, break_frame.minutes, break_frame.seconds]:
         item.delete(0,END)
 
     customise_frame.destroy()
-    timer_page()
+    timer_page(top_level_master)
 
 
 def colon_setter(a_frame, a_column):
@@ -220,21 +274,23 @@ def colon_setter(a_frame, a_column):
     Label(a_frame,text=':', bg=default_bg, fg=default_fg).grid(row=1,column=a_column)
 
 
-def customise_page():
-    global customise_frame, study_frame, break_frame
-    labels_frame.place_forget(); buttons_frame.place_forget()
+def customise_page(top_level_master):
+    global labels_frame, buttons_frame, customise_frame
+    global study_frame, break_frame
+    labels_frame.destroy(); buttons_frame.destroy()
 
-    customise_frame = Frame(window, bg=default_bg)
+    customise_frame = Frame(top_level_master, bg=default_bg)
     customise_frame.place(relwidth=0.7,relheight=0.7,relx=0.15,rely=0.15)
     
     empty = Label(customise_frame,font=('Arial',20), bg=default_bg)
     empty.pack()
 
-    text = Label(customise_frame,text='How long would you like the study and \nbreak periods to be (in minutes)?',font=('Arial',20), bg=default_bg, fg=default_fg)
+    text = Label(customise_frame,text='How long would you like the study and \nbreak periods to be?',font=('Arial',20), bg=default_bg, fg=default_fg)
     text.pack()
 
 
     # STUDY INPUT
+    # All inputs regarding the study duration are grouped together in the study frame and with the prefix "study_"
     study_text = Label(customise_frame, text='Study', bg=default_bg, fg=default_fg)
     study_text.pack()
 
@@ -259,6 +315,7 @@ def customise_page():
 
 
     # BREAK INPUT
+    # All inputs regarding the break duration are grouped together in the break frame and with the prefix "break_"
     break_text = Label(customise_frame, text='Break', bg=default_bg, fg=default_fg)
     break_text.pack()
 
@@ -281,12 +338,13 @@ def customise_page():
     break_seconds = Entry(break_frame,width=10, bg=default_bg, fg=default_fg)
     break_seconds.grid(row=1,column=4)
 
-    for item in [study_hours, study_minutes, study_seconds, break_hours, break_minutes, break_seconds]: #inserts a '0' in each entry
-        item.insert(0, 0)
+    for unit in [study_hours, study_minutes, study_seconds, break_hours, break_minutes, break_seconds]: 
+        # sets each unit to a default of 0
+        unit.insert(0, 0)
 
     submit_button = Button(customise_frame,
                            text='Submit',
-                           command=customise_submit, 
+                           command=lambda: customise_submit(top_level_master), 
                            bg=default_bg, 
                            fg=default_fg
                            )
@@ -309,36 +367,44 @@ def print_daily_sessions():
 
 
 def kill():
+    # calls on print_daily_sessions() then closes the user interface
     print_daily_sessions()
     window.destroy()
 
 
-def done():
-    global labels_frame, buttons_frame, customise_frame
-    labels_frame.place_forget(); buttons_frame.place_forget(); customise_frame.place_forget()
+def ending_page(top_level_master):
+    global labels_frame, buttons_frame, customise_frame, done_frame
+    labels_frame.destroy(); buttons_frame.destroy(); customise_frame.destroy()
     pause()
 
-    empty = Label(window,bg=default_bg,fg=default_fg,font=('Arial',40))
+    done_frame = Frame(top_level_master,bg=default_bg,)
+    done_frame.pack()
+
+    empty = Label(done_frame,bg=default_bg,fg=default_fg,font=('Arial',40))
     empty.pack()
 
-    text = Label(window, text=f"You have completed {sum(daily_counter.values())} study sessions!", 
+    text = Label(done_frame, text=f"You have completed {sum(daily_counter.values())} study sessions!", 
                   font=('Comic Sans',30),
                   fg='#00ff00',
                   bg='beige',)
     text.pack()
 
-    exit_button = Button(window,text='Exit?',command=kill)
+    return_button = Button(done_frame,text='Return to timer page?', command=lambda: (done_frame.destroy(), timer_page(top_level_master)) )
+    return_button.pack()
+
+    exit_button = Button(done_frame,text='Exit?',command=kill)
     exit_button.pack()
 
+# ______________Main_______________________
 
-user = input("Welcome to the demo Study Timer!\n" + 
-             "Click enter to start. Otherwise, enter 'e' to exit.\n")
-if user == 'e': raise SystemExit
+user_input = messagebox.askyesno(title="Welcome to the Study Pomodoro!", 
+                                 message= "This is a pomodoro designed to help study efficiency. \nAs such, we wish you all the best in your studies! " \
+                                    "\n\nWould you like to proceed? [Y/N]")
+if not user_input: raise SystemExit
 
 window = Tk()
 window.geometry('900x500')
 window.config(bg=default_bg)
 
-timer_page()
-
+timer_page(window)
 window.mainloop()
