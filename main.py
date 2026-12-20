@@ -5,7 +5,7 @@ An offline desktop Pomodoro timer built with Python and Tkinter, featuring
 customizable study/break durations, Mario-themed chime alerts, and daily/total
 session tracking.
 
-Author: Abenaa Gyabaah (GitHub: @abenaagyabaah)
+Author: Abenaa Gyabaah (@abenaagyabaah)
 """
 
 from tkinter import *
@@ -243,7 +243,7 @@ def customise_submit(top_level_master):
     except ValueError:
         error_message = "Kindly enter an integer for each input. Note that: \n\n    Hours must be between 0...23 \n" \
             "    Minutes must be between 0...59 \n    Seconds must be between 0...59"
-        messagebox.showerror(title="Invalid time input: Integers only",message=error_message)
+        messagebox.showerror(title="Invalid time input",message=error_message)
         return
 
     try: 
@@ -385,8 +385,8 @@ def ending_page(top_level_master):
 
     text = Label(done_frame, text=f"You have completed {sum(daily_counter.values())} study sessions!", 
                   font=('Comic Sans',30),
-                  fg="#bfff00",
-                  bg="#656d4e",)
+                  fg='#00ff00',
+                  bg='beige',)
     text.pack()
 
     return_button = Button(done_frame,text='Return to timer page?', command=lambda: (done_frame.destroy(), timer_page(top_level_master)) )
